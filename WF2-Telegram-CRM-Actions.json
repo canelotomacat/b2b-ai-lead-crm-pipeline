@@ -1,0 +1,203 @@
+{
+  "name": "WF2 - Telegram CRM Actions",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "1cc78508-deb0-4e3c-aacb-6a80451f504c",
+      "name": "TG Callback Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "e4916ebd-a313-4a05-af75-82c6c8baab6c",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAMAPI_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cb = $input.first().json.callback_query;\nif (!cb || !cb.data) return [];\nconst rawData = String(cb.data);\nconst [rawAction, rawLeadId] = rawData.split(':');\n\nconst statusMap = {\n  take: 'in_progress',\n  in_progress: 'in_progress',\n  qualify: 'qualified',\n  qualified: 'qualified',\n  spam: 'spam'\n};\n\nconst labelMap = {\n  in_progress: '🟡 In progress',\n  qualified: '✅ Qualified',\n  spam: '🚫 Spam'\n};\n\nconst newStatus = statusMap[rawAction];\nconst leadId = Number(rawLeadId);\nif (!newStatus || !Number.isInteger(leadId)) {\n  throw new Error('Invalid callback_data: ' + rawData);\n}\n\nconst from = cb.from || {};\nconst managerName = from.username\n  ? '@' + from.username\n  : [from.first_name, from.last_name].filter(Boolean).join(' ') || 'Manager';\n\nconst origText = cb.message?.text || '';\nconst cleanBase = origText.replace(/\\n\\nStatus:[\\s\\S]*$/, '');\nconst updatedText = `${cleanBase}\\n\\nStatus: ${labelMap[newStatus]} (${managerName})`;\n\nreturn [{\n  json: {\n    callback_query_id: cb.id,\n    chat_id: String(cb.message?.chat?.id || 'YOUR_TELEGRAM_CHAT_ID'),\n    message_id: cb.message?.message_id,\n    lead_id: leadId,\n    action: rawAction,\n    new_status: newStatus,\n    status_label: labelMap[newStatus],\n    manager_name: managerName,\n    updated_text: updatedText\n  }\n}];"
+      },
+      "id": "ddfef0d1-63c8-4e71-81ba-eb29fbc79325",
+      "name": "Parse Callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads SET status = $2 WHERE id = $1 RETURNING id, name, email, tier, status;",
+        "options": {
+          "queryReplacement": "={{ [$json.lead_id, $json.new_status] }}"
+        }
+      },
+      "id": "25adeefe-b23f-43a5-885d-c4962d97320f",
+      "name": "Update Lead Status",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_events (lead_id, event_type, payload) VALUES ($1, 'status_changed', $2::jsonb);",
+        "options": {
+          "queryReplacement": "={{ [$('Parse Callback').item.json.lead_id, JSON.stringify({ status: $('Parse Callback').item.json.new_status, action: $('Parse Callback').item.json.action, actor: 'telegram_manager', manager: $('Parse Callback').item.json.manager_name })] }}"
+        }
+      },
+      "id": "b27ad94a-a44e-45e3-a719-8878f2034d58",
+      "name": "Log Status Change",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        720,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Callback').item.json.callback_query_id }}",
+        "additionalFields": {
+          "text": "={{ 'Updated: ' + $('Parse Callback').item.json.status_label }}"
+        }
+      },
+      "id": "90b080e9-bed0-439b-b5ad-6e96172757b5",
+      "name": "Answer Callback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        0
+      ],
+      "webhookId": "3e524dec-f318-4eec-a0a1-2e006b32afca",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAMAPI_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Callback').item.json.chat_id }}",
+        "messageId": "={{ $('Parse Callback').item.json.message_id }}",
+        "text": "={{ $('Parse Callback').item.json.updated_text }}",
+        "additionalFields": {}
+      },
+      "id": "781a8e5a-baf8-44c2-931b-fc98404b3d21",
+      "name": "Edit Telegram Card",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1200,
+        0
+      ],
+      "webhookId": "751c051c-73e9-459b-a747-c0f4eb647480",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAMAPI_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "TG Callback Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Callback": {
+      "main": [
+        [
+          {
+            "node": "Update Lead Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Lead Status": {
+      "main": [
+        [
+          {
+            "node": "Log Status Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Status Change": {
+      "main": [
+        [
+          {
+            "node": "Answer Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Callback": {
+      "main": [
+        [
+          {
+            "node": "Edit Telegram Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": [],
+  "tags": []
+}

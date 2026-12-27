@@ -1,0 +1,86 @@
+{
+  "name": "WF0 - Global Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "b0b53cbb-234e-49c9-8aea-10cf5aa92303",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst wfName = esc($json.workflow?.name || 'Unknown workflow');\nconst nodeName = esc($json.execution?.lastNodeExecuted || 'Unknown node');\nconst execId = esc($json.execution?.id || 'N/A');\nconst execUrl = $json.execution?.url ? esc($json.execution.url) : '';\nconst errMsg = esc($json.execution?.error?.message || 'No error message').slice(0, 1000);\n\nconst lines = [\n  '🚨 <b>n8n Error Alert</b>',\n  '',\n  '<b>Workflow:</b> ' + wfName,\n  '<b>Node:</b> ' + nodeName,\n  '<b>Execution ID:</b> <code>' + execId + '</code>',\n  '<b>Error:</b> <pre>' + errMsg + '</pre>'\n];\nif (execUrl) lines.push('<a href=\"' + execUrl + '\">Open execution</a>');\n\nreturn [{ json: { chatId: 'YOUR_TELEGRAM_CHAT_ID', message: lines.join('\\n') } }];"
+      },
+      "id": "8714e20a-6060-4b26-a32b-1bd920fd18e2",
+      "name": "Format Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "00a249b7-f295-4d8f-9ed5-97e1fe85536e",
+      "name": "Send Error Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        0
+      ],
+      "webhookId": "802077d8-447a-4ee8-8419-6e0650ac6239",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAMAPI_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}

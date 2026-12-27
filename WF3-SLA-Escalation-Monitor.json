@@ -1,0 +1,214 @@
+{
+  "name": "WF3 - SLA Escalation Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "1f7ffd52-c0c5-44b8-91c7-dc79cf40ad0f",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "321e6d0a-4f6b-45fb-ac74-36d15efa6e8f",
+              "name": "SLA_MINUTES",
+              "value": 60,
+              "type": "number"
+            },
+            {
+              "id": "321e6d0a-4f6b-45fb-ac74-36d15efa6e90",
+              "name": "TELEGRAM_CHAT_ID",
+              "value": "YOUR_TELEGRAM_CHAT_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dbb2d985-0828-4a66-8fd2-31878a4dc2e8",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM leads WHERE status IN ('new', 'qualified_pending') AND tier IN ('Hot', 'Warm') AND COALESCE(sla_escalated, false) = false AND created_at < NOW() - ($1 || ' minutes')::interval;",
+        "options": {
+          "queryReplacement": "={{ [$json.SLA_MINUTES] }}"
+        }
+      },
+      "id": "00669009-3190-4445-baea-a92411fcaf85",
+      "name": "Find Overdue Leads",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        448,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.id }}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "id": "1c7115c9-be13-440d-8126-678b5999a80b",
+      "name": "IF Overdue Exists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        656,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.TELEGRAM_CHAT_ID }}",
+        "text": "={{ \"🚨 <b>SLA ALERT: Lead #\" + $json.id + \" is overdue!</b>\\n\\nClient: \" + String($json.name || \"-\").replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\") + \" (\" + String($json.email || \"\").replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\") + \")\\nTier: \" + $json.tier + \"\\n\\nPlease take action immediately!\" }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "reply_to_message_id": "={{ $json.telegram_message_id || undefined }}"
+        }
+      },
+      "id": "a04813d6-27c6-44d1-8d53-433e7981a252",
+      "name": "Send SLA Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        0
+      ],
+      "webhookId": "013e49fa-5183-4fb5-bcc8-691f9a9113e6",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAMAPI_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH upd AS (UPDATE leads SET sla_escalated = true WHERE id = $1 RETURNING id) INSERT INTO lead_events (lead_id, event_type, payload) SELECT id, 'sla_escalated', '{\"actor\":\"system\"}'::jsonb FROM upd;",
+        "options": {
+          "queryReplacement": "={{ [$('Find Overdue Leads').item.json.id] }}"
+        }
+      },
+      "id": "afcf77db-6c70-4464-89c6-783a29323ea5",
+      "name": "Mark Escalated",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1072,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Find Overdue Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Overdue Leads": {
+      "main": [
+        [
+          {
+            "node": "IF Overdue Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Overdue Exists": {
+      "main": [
+        [
+          {
+            "node": "Send SLA Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send SLA Alert": {
+      "main": [
+        [
+          {
+            "node": "Mark Escalated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": [],
+  "tags": []
+}

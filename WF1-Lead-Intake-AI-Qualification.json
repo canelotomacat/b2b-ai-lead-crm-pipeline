@@ -1,0 +1,886 @@
+{
+  "name": "WF1 - Lead Intake & AI Qualification",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "28edf260-eabc-4b1a-b6c5-f9a354366383",
+      "name": "Webhook Intake",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        256
+      ],
+      "webhookId": "df49e547-2e73-48b9-b6f3-1c3124357aee"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-1",
+              "name": "WEBHOOK_SECRET",
+              "value": "CHANGE_ME_SECRET",
+              "type": "string"
+            },
+            {
+              "id": "cfg-2",
+              "name": "DRY_RUN",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "cfg-3",
+              "name": "TELEGRAM_CHAT_ID",
+              "value": "YOUR_TELEGRAM_CHAT_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "0e324dec-77cb-4a44-9476-2cf909c40469",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst headers = item.headers || {};\nconst body = item.body || {};\n\nconst secretHeader = headers['x-webhook-secret'] || headers['X-Webhook-Secret'] || '';\nconst auth_ok = secretHeader === item.WEBHOOK_SECRET;\n\nconst clean = (v) => String(v || '').replace(/[\\u0000-\\u001F\\u007F]/g, ' ').trim();\nconst name = clean(body.name);\nconst email = clean(body.email).toLowerCase();\nconst company = clean(body.company);\nconst message = clean(body.text || body.message);\nconst source = clean(body.source || 'webhook');\n\nconst emailRegex = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\nconst payload_valid = emailRegex.test(email) && message.length >= 5;\n\nconst injectionPatterns = [/ignore\\s+(all\\s+)?previous/i, /system\\s+prompt/i, /you\\s+are\\s+now/i, /jailbreak/i, /disregard\\s+instructions/i];\nconst injection_detected = injectionPatterns.some((rx) => rx.test(message) || rx.test(name) || rx.test(company));\n\nreturn [{\n  json: {\n    WEBHOOK_SECRET: item.WEBHOOK_SECRET,\n    DRY_RUN: item.DRY_RUN,\n    TELEGRAM_CHAT_ID: item.TELEGRAM_CHAT_ID,\n    auth_ok,\n    payload_valid,\n    injection_detected,\n    lead: { name, email, company, message, source }\n  }\n}];"
+      },
+      "id": "ccd1f8f1-72e3-4f43-8268-9e8497348e29",
+      "name": "Validate & Sanitize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-auth",
+              "leftValue": "={{ $json.auth_ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6f2668e5-9194-495c-9ac7-7171e6d591ef",
+      "name": "IF Auth OK",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"status\":\"error\",\"message\":\"Unauthorized\"}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "687a64a1-19de-48ab-9889-8b627790bb55",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-payload",
+              "leftValue": "={{ $json.payload_valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d213a17e-1f0f-462f-91c7-85b6e678e5f3",
+      "name": "IF Payload Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"status\":\"error\",\"message\":\"Invalid payload\"}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "599aeb9c-742f-4354-953e-99e1ae756e24",
+      "name": "Respond 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1136,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id FROM leads WHERE email_normalized = $1 AND created_at >= NOW() - INTERVAL '24 hours' LIMIT 1;",
+        "options": {
+          "queryReplacement": "={{ [$json.lead.email] }}"
+        }
+      },
+      "id": "a1c423c5-8fb2-49b3-84eb-d498e01e22c5",
+      "name": "Check Duplicate 24h",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1104,
+        176
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-dup",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e3d0553f-9543-4e17-87d3-c99d5a59c016",
+      "name": "IF Duplicate",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1328,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_events (lead_id, event_type, payload) VALUES ($1, 'duplicate_skipped', $2::jsonb);",
+        "options": {
+          "queryReplacement": "={{ [$json.id, JSON.stringify($('Validate & Sanitize').item.json.lead)] }}"
+        }
+      },
+      "id": "a7ec1fbb-fb18-42ba-9ffb-005581247497",
+      "name": "Log Duplicate",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1552,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'duplicate', lead_id: $('Check Duplicate 24h').item.json.id }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "23444644-0a70-4691-ba6a-c756c29b1ced",
+      "name": "Respond 200 Duplicate",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO leads (name, email, email_normalized, company, message, source)\nVALUES ($1, $2, LOWER(TRIM($2)), $3, $4, $5)\nRETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [$('Validate & Sanitize').item.json.lead.name, $('Validate & Sanitize').item.json.lead.email, $('Validate & Sanitize').item.json.lead.company, $('Validate & Sanitize').item.json.lead.message, $('Validate & Sanitize').item.json.lead.source] }}"
+        }
+      },
+      "id": "48463358-15fb-4c02-bb88-6bc7a0279788",
+      "name": "Insert Raw Lead",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1552,
+        224
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI",
+          "cachedResultUrl": ""
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "You are a B2B lead qualification engine for an AI automation agency. Return ONLY valid JSON with keys: score (integer 0-100), is_spam (boolean), budget_signal (string), urgency (string), summary (string), reply_draft (string). Write reply_draft as a concise, professional response FROM our agency (sign off as \"AI Automation Team\") TO the prospective client; never impersonate the lead's company.",
+              "role": "system"
+            },
+            {
+              "content": "={{ JSON.stringify($('Validate & Sanitize').item.json.lead) }}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "id": "a9187536-b34b-4906-9aec-1d3e7fcb7ca1",
+      "name": "AI Lead Scoring",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        1744,
+        224
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAIAPI_CREDENTIAL_ID",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const v = $('Validate & Sanitize').item.json;\nconst leadId = $('Insert Raw Lead').item.json.id;\nconst rawAi = $input.first().json.message?.content || $input.first().json;\nconst ai = typeof rawAi === 'string' ? JSON.parse(rawAi) : rawAi;\n\nconst score = Number(ai.score || 0);\nconst isSpam = Boolean(ai.is_spam);\n\nlet tier = 'Low';\nif (v.injection_detected || isSpam || score < 25) {\n  tier = 'Spam';\n} else if (score >= 75) {\n  tier = 'Hot';\n} else if (score >= 45) {\n  tier = 'Warm';\n}\n\nconst tgText = [\n  `[${tier.toUpperCase()}] Lead #${leadId} (Score: ${score})`,\n  `Name: ${v.lead.name || '-'}`,\n  `Company: ${v.lead.company || '-'}`,\n  `Email: ${v.lead.email}`,\n  `Summary: ${ai.summary || '-'}`\n].join('\\n');\n\nreturn [{\n  json: {\n    lead_id: leadId,\n    tier,\n    score,\n    status: tier === 'Spam' ? 'spam' : 'qualified_pending',\n    ai_summary: ai.summary || '',\n    ai_reply_draft: ai.reply_draft || '',\n    budget_signal: ai.budget_signal || '',\n    urgency: ai.urgency || '',\n    tg_text: tgText,\n    dry_run: v.DRY_RUN,\n    telegram_chat_id: v.TELEGRAM_CHAT_ID,\n    email: v.lead.email\n  }\n}];"
+      },
+      "id": "9a6caff2-d6c6-4cfc-bcb6-185538691f11",
+      "name": "Deterministic Router",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2048,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH upd AS (UPDATE leads SET tier = $2, score = $3, ai_summary = $4, ai_reply_draft = $5, status = $6 WHERE id = $1 RETURNING id) INSERT INTO lead_events (lead_id, event_type, payload) SELECT id, 'ai_scored', $7::jsonb FROM upd;",
+        "options": {
+          "queryReplacement": "={{ [$json.lead_id, $json.tier, $json.score, $json.ai_summary, $json.ai_reply_draft, $json.status, JSON.stringify({ tier: $json.tier, score: $json.score })] }}"
+        }
+      },
+      "id": "842d52b9-fb09-4a24-8e95-28e936199947",
+      "name": "Update Lead & Log",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2208,
+        224
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Deterministic Router').item.json.tier }}",
+                    "rightValue": "Spam",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEquals"
+                    },
+                    "id": "a7e632f4-489c-4ec7-8fa8-09d1432c606a"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Deterministic Router').item.json.tier }}",
+                    "rightValue": "Spam",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "ec224782-cf00-4d2e-bfbb-d4a973eea3a4"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "31a6ba1f-a21c-471a-9960-a877ba7df05d",
+      "name": "Switch Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2432,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Deterministic Router').item.json.telegram_chat_id }}",
+        "text": "={{ $('Deterministic Router').item.json.tg_text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "In progress",
+                    "additionalFields": {
+                      "callback_data": "={{ 'take:' + $('Deterministic Router').item.json.lead_id }}"
+                    }
+                  },
+                  {
+                    "text": "Qualified",
+                    "additionalFields": {
+                      "callback_data": "={{ 'qualify:' + $('Deterministic Router').item.json.lead_id }}"
+                    }
+                  },
+                  {
+                    "text": "Spam",
+                    "additionalFields": {
+                      "callback_data": "={{ 'spam:' + $('Deterministic Router').item.json.lead_id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "93ec9245-1f92-4079-a9f9-a9657b2d2533",
+      "name": "Send Telegram Card",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2640,
+        128
+      ],
+      "webhookId": "82bd6ca2-c7de-41a0-850a-168780f94726",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAMAPI_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE leads SET telegram_message_id = $2 WHERE id = $1;",
+        "options": {
+          "queryReplacement": "={{ [$('Deterministic Router').item.json.lead_id, $json.result.message_id] }}"
+        }
+      },
+      "id": "bd53bdb6-5f27-47ad-aabf-120aef8a4c3e",
+      "name": "Save TG Message ID",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2864,
+        128
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-dryrun",
+              "leftValue": "={{ $('Deterministic Router').item.json.dry_run }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b883546d-9f23-4b89-902a-4fbc9756e2fb",
+      "name": "IF Send Email",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3088,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "sales@your-agency.com",
+        "toEmail": "={{ $('Deterministic Router').item.json.email }}",
+        "subject": "Re: Your inquiry",
+        "emailFormat": "text",
+        "text": "={{ $('Deterministic Router').item.json.ai_reply_draft }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ec78a732-7b3a-4ad1-ab1c-ed2be88caa00",
+      "name": "Send Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        3312,
+        0
+      ],
+      "webhookId": "deff764a-bcfa-49dc-9175-21e116b4c11b",
+      "credentials": {
+        "smtp": {
+          "id": "YOUR_SMTP_CREDENTIAL_ID",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_events (lead_id, event_type, payload) VALUES ($1, 'email_sent', '{\"dry_run\":false}'::jsonb);",
+        "options": {
+          "queryReplacement": "={{ [$('Deterministic Router').item.json.lead_id] }}"
+        }
+      },
+      "id": "e10d484f-6235-45b0-8a1e-ca1bc9f73253",
+      "name": "Mark Email Sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        3520,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO lead_events (lead_id, event_type, payload) VALUES ($1, 'email_dry_run', '{\"dry_run\":true}'::jsonb);",
+        "options": {
+          "queryReplacement": "={{ [$('Deterministic Router').item.json.lead_id] }}"
+        }
+      },
+      "id": "3935eb0a-2ba8-4030-9313-0f1a32c7276f",
+      "name": "Log Dry Run",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        3312,
+        208
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'ok', lead_id: $('Deterministic Router').item.json.lead_id, tier: $('Deterministic Router').item.json.tier, dry_run: $('Deterministic Router').item.json.dry_run }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c2545cde-f7e3-4c0f-a682-8baa4a0ac775",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3760,
+        224
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Intake": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Validate & Sanitize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Sanitize": {
+      "main": [
+        [
+          {
+            "node": "IF Auth OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Auth OK": {
+      "main": [
+        [
+          {
+            "node": "IF Payload Valid",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Payload Valid": {
+      "main": [
+        [
+          {
+            "node": "Check Duplicate 24h",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Duplicate 24h": {
+      "main": [
+        [
+          {
+            "node": "IF Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Duplicate": {
+      "main": [
+        [
+          {
+            "node": "Log Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert Raw Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Duplicate": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Raw Lead": {
+      "main": [
+        [
+          {
+            "node": "AI Lead Scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Lead Scoring": {
+      "main": [
+        [
+          {
+            "node": "Deterministic Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deterministic Router": {
+      "main": [
+        [
+          {
+            "node": "Update Lead & Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Lead & Log": {
+      "main": [
+        [
+          {
+            "node": "Switch Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Tier": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Card",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 200 OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Telegram Card": {
+      "main": [
+        [
+          {
+            "node": "Save TG Message ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save TG Message ID": {
+      "main": [
+        [
+          {
+            "node": "IF Send Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Send Email": {
+      "main": [
+        [
+          {
+            "node": "Send Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Dry Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email": {
+      "main": [
+        [
+          {
+            "node": "Mark Email Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Email Sent": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Dry Run": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": [],
+  "tags": []
+}
