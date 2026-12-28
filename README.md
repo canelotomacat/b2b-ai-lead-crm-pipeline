@@ -2,7 +2,7 @@
 
 Production-ready B2B lead intake, AI scoring, Telegram CRM workflow, and SLA escalation monitor built in **n8n** with **Supabase (PostgreSQL)** audit logging.
 
-> **Demo Video:** [[Watch 75-second Walkthrough on YouTube](https://youtu.be/XXS_zmmPjFA](https://youtu.be/Qq08g0s26Ao))
+> **Demo Video:** [[Watch 70-second Walkthrough on YouTube](https://youtu.be/XXS_zmmPjFA](https://youtu.be/Qq08g0s26Ao))
 
 ---
 
